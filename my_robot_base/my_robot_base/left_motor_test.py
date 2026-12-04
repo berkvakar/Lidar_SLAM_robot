@@ -9,6 +9,10 @@ the encoder direction matches the motor direction.
 --hand mode never enables the motor. Turn the wheel by hand a known number of
 turns and the script prints counts per wheel revolution.
 
+--raw [SECONDS] never enables the motor either. It polls the encoder pins
+directly (no edge callbacks) and counts level changes on A and B, to tell an
+encoder wiring/power problem apart from a callback problem.
+
 Run on the Pi, without building:
     cd ~/ros2_ws/src/<repo>/my_robot_base
     python3 -m my_robot_base.left_motor_test --help
@@ -43,7 +47,8 @@ def parse_args(argv=None):
     Returns:
         argparse.Namespace: duty (percent, 1..MAX_TEST_DUTY), seconds (hold
         time in s, > 0), ramp (ramp time in s, >= 0), hand (bool), turns
-        (wheel turns for --hand, > 0 or None), no_pull_up (bool).
+        (wheel turns for --hand, > 0 or None), raw (poll time in s for --raw,
+        > 0, or None when not given), no_pull_up (bool).
 
     Raises:
         SystemExit: on invalid arguments or --help (argparse behaviour).
@@ -59,9 +64,13 @@ def parse_args(argv=None):
                    help='motor stays off; turn the wheel by hand and read counts')
     p.add_argument('--turns', type=float, default=None,
                    help='with --hand: number of wheel turns you will make, to print counts per turn')
+    p.add_argument('--raw', type=float, nargs='?', const=15.0, default=None, metavar='SECONDS',
+                   help='motor stays off; poll encoder pins directly for SECONDS (default 15)')
     p.add_argument('--no-pull-up', action='store_true',
                    help='do not enable the internal pull-ups on the encoder lines')
     args = p.parse_args(argv)
+    if args.raw is not None and args.raw <= 0:
+        p.error('--raw SECONDS must be > 0')
     if not 1.0 <= args.duty <= MAX_TEST_DUTY:
         p.error(f'--duty must be between 1 and {MAX_TEST_DUTY:g}')
     if args.seconds <= 0 or args.ramp < 0:
@@ -163,6 +172,65 @@ def run_hand_mode(encoder, turns):
               '(or swap the GPIO17/GPIO27 wires).')
 
 
+def run_raw_mode(chip, pull_up, seconds):
+    """Poll the left encoder pins directly and count level changes.
+
+    Bypasses QuadratureEncoder and its lgpio callbacks. If this sees changes
+    while the wheel turns but --hand does not, the problem is in the callback
+    path; if this sees none, it is encoder power or wiring. The motor driver
+    stays disabled.
+
+    Args:
+        chip (int): lgpio chip handle from hw.open_header_chip().
+        pull_up (bool): enable the internal pull-ups (to 3.3 V) on A and B.
+        seconds (float): polling time in seconds, > 0.
+
+    Returns:
+        None
+
+    Raises:
+        lgpio.error: if a pin cannot be claimed.
+    """
+    pins = (hw.LEFT_ENC_A_PIN, hw.LEFT_ENC_B_PIN)
+    for pin in pins:
+        lgpio.gpio_claim_input(chip, pin, lgpio.SET_PULL_UP if pull_up else 0)
+    try:
+        print(f'Motor is OFF. Raw polling GPIO{pins[0]} (A) / GPIO{pins[1]} (B), '
+              f'pull-ups {"on" if pull_up else "off"}. Turn the wheel slowly for {seconds:g} s...')
+        last = tuple(lgpio.gpio_read(chip, p) for p in pins)
+        changes = [0, 0]
+        start = time.monotonic()
+        next_report = start
+        while True:
+            now = time.monotonic()
+            if now - start >= seconds:
+                break
+            levels = tuple(lgpio.gpio_read(chip, p) for p in pins)
+            for i in (0, 1):
+                changes[i] += levels[i] != last[i]
+            last = levels
+            if now >= next_report:
+                print(f't={now - start:5.1f}s  A={levels[0]} B={levels[1]}  '
+                      f'A changes={changes[0]}  B changes={changes[1]}')
+                next_report += 0.5
+            time.sleep(0.0005)   # ~2 kHz polling: plenty for a hand-turned wheel
+
+        print(f'\nTotal: A changes={changes[0]}, B changes={changes[1]}')
+        if changes[0] == 0 and changes[1] == 0:
+            print('No changes on either line: encoder power or wiring problem '
+                  '(check 3.3 V on motor pin 4, GND on pin 1, and the connector pin order).')
+        elif changes[0] == 0 or changes[1] == 0:
+            print('Only one line changes: check the wire of the line that stays constant.')
+        else:
+            print('Both lines change: the encoder works; the problem is in the callback path.')
+    finally:
+        for pin in pins:
+            try:
+                lgpio.gpio_free(chip, pin)
+            except lgpio.error:
+                pass
+
+
 def _raise_exit(signum, frame):
     """Signal handler: turn SIGTERM/SIGHUP into SystemExit so finally blocks run.
 
@@ -200,7 +268,11 @@ def main(argv=None):
         # Driver first: this pulls STBY LOW before anything else happens.
         driver = hw.TB6612(chip, hw.STBY_PIN,
                            {'left': (hw.LEFT_PWM_PIN, hw.LEFT_IN1_PIN, hw.LEFT_IN2_PIN)})
-        encoder = hw.QuadratureEncoder(chip, hw.LEFT_ENC_A_PIN, hw.LEFT_ENC_B_PIN,
+        if args.raw is not None:
+            print(f'GPIO chip: {label}')
+            run_raw_mode(chip, not args.no_pull_up, args.raw)
+            return 0
+        encoder =hw.QuadratureEncoder(chip, hw.LEFT_ENC_A_PIN, hw.LEFT_ENC_B_PIN,
                                        pull_up=not args.no_pull_up)
         a, b = encoder.levels()
         print(f'GPIO chip: {label}   encoder pull-ups: '
