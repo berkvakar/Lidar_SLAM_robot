@@ -181,3 +181,45 @@ own `wheel_radius` and `wheel_separation`. To calibrate them:
 On a 4-wheel skid-steer chassis, the calibrated `wheel_separation` is usually
 noticeably larger than the measured distance between the wheels. That is
 normal: the wheels slip sideways while turning.
+
+## Motor test (left motor only)
+
+`my_robot_base` holds the motor hardware code: `hardware.py` (TB6612FNG driver
+and quadrature encoder classes, using `lgpio` so it works on a Pi 4 and a Pi 5)
+and the bench test `left_motor_test`. Right now only the left motor is wired
+(channel A: PWMA GPIO12, AIN1 GPIO5, AIN2 GPIO6, STBY GPIO22; encoder A/B on
+GPIO17/GPIO27, powered from 3.3 V).
+
+One-time setup on the Pi:
+
+```bash
+sudo apt install python3-lgpio     # Ubuntu 22.04: pip install lgpio
+ls -l /dev/gpiochip*               # your user must be able to open these
+```
+
+**Lift the wheel off the table**, then run (no build needed):
+
+```bash
+cd ~/ros2_ws/src/<this-repo>/my_robot_base
+python3 -m my_robot_base.left_motor_test               # 25 % duty, 3 s each way
+python3 -m my_robot_base.left_motor_test --duty 30 --seconds 5
+```
+
+After `colcon build` the same test is `ros2 run my_robot_base left_motor_test`.
+It spins forward, then reverse, printing encoder counts at 5 Hz, and ends with a
+summary that says whether the encoder sign matches the motor direction. Watch
+which way the wheel turns in the "forward" phase. Duty is capped at 60 %.
+Ctrl+C, SIGTERM, a dropped SSH session or an error all leave the driver safe:
+PWM 0, AIN1/AIN2 LOW, STBY LOW.
+
+### Measuring counts per wheel revolution
+
+The motor stays off in `--hand` mode. Put a tape mark on the wheel, turn it
+forward by hand exactly 10 turns, then press Ctrl+C:
+
+```bash
+python3 -m my_robot_base.left_motor_test --hand --turns 10
+```
+
+The result is counts per wheel turn with x4 decoding (every edge on A and B).
+The odometry node will need this number.

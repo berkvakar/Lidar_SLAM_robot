@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>my_robot_base</name>
+  <version>0.1.0</version>
+  <description>Motor base hardware: TB6612FNG motor driver and quadrature wheel encoders on Raspberry Pi GPIO, plus bench tests</description>
+  <maintainer email="berkvakar1@gmail.com">berkvakar</maintainer>
+  <license>Apache-2.0</license>
+
+  <!-- Needs the lgpio Python module (python3-lgpio from apt, or pip install lgpio).
+       It is not listed as an exec_depend because its rosdep key is not available
+       on every distro, and an unknown key would make rosdep fail for the whole repo. -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
