@@ -176,7 +176,7 @@ class TB6612:
         """
         steps = []
         for pwm, in1, in2 in self._channels.values():
-            steps += [(lgpio.tx_pwm, (self._chip, pwm, 0, 0)),
+            steps += [(lgpio.tx_pwm, (self._chip, pwm, PWM_FREQ_HZ, 0)),
                       (lgpio.gpio_write, (self._chip, pwm, 0)),
                       (lgpio.gpio_write, (self._chip, in1, 0)),
                       (lgpio.gpio_write, (self._chip, in2, 0))]
@@ -203,7 +203,9 @@ class TB6612:
             None
         """
         level = 1 if brake else 0
-        lgpio.tx_pwm(self._chip, pwm, 0, 0)
+        # Duty 0 at the normal frequency stops the output; frequency 0 is
+        # rejected by lgpio 0.2 with "bad PWM micros".
+        lgpio.tx_pwm(self._chip, pwm, PWM_FREQ_HZ, 0)
         lgpio.gpio_write(self._chip, pwm, level)
         lgpio.gpio_write(self._chip, in1, level)
         lgpio.gpio_write(self._chip, in2, level)
