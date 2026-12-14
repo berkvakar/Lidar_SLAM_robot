@@ -1,0 +1,40 @@
+# Parameters for base_driver (my_robot_base). Units: m, s, m/s, rad/s, % duty.
+base_driver:
+  ros__parameters:
+    # --- Geometry and encoders --------------------------------------------
+    wheel_radius: 0.0325        # m (65 mm TT wheel). Calibrate: drive 1 m on the odom bench.
+    wheel_separation: 0.14      # m, left-right. Calibrate: rotate 360 deg; skid-steer ends up larger.
+    counts_per_rev: 584.5       # x4 counts per wheel turn, measured by hand (L 584.4, R 584.6)
+    encoder_pull_up: true       # internal 3.3 V pull-ups on encoder A/B
+
+    # --- Direction (sign) settings ------------------------------------------
+    # After these, positive duty and positive counts both mean "robot forward".
+    # Defaults come from the bench tests, taking each wheel's hand-forward
+    # direction as robot forward. Re-check once the robot is assembled.
+    # motor_invert and encoder_invert of one side must agree, otherwise the
+    # runaway guard stops the motors.
+    left_motor_invert: true
+    right_motor_invert: true
+    left_encoder_invert: false
+    right_encoder_invert: true
+
+    # --- Control loop -------------------------------------------------------
+    control_rate: 50.0          # Hz; odometry is published at the same rate
+    cmd_timeout: 0.5            # s without /cmd_vel -> stop
+    max_linear: 0.3             # m/s cap on cmd_vel linear.x
+    max_angular: 1.5            # rad/s cap on cmd_vel angular.z
+    max_wheel_accel: 0.5        # m/s^2 per wheel
+    max_duty: 60.0              # % (0..100)
+    closed_loop: true           # false = feedforward only (debugging)
+    duty_per_mps: 59.0          # %/(m/s) feedforward slope (bench: 25 % ~ 0.29 m/s, wheels lifted)
+    min_duty: 8.0               # % added in the direction of motion (static friction)
+    kp: 40.0                    # %/(m/s)
+    ki: 60.0                    # %/m
+    i_limit: 30.0               # % integrator clamp
+    speed_alpha: 0.3            # wheel speed low-pass, 0 < a <= 1 (1 = no filter)
+    runaway_time: 0.5           # s a wheel may turn against its command before a fault
+
+    # --- Frames ---------------------------------------------------------------
+    odom_frame: odom            # must match slam_toolbox odom_frame
+    base_frame: base_footprint  # must match slam_toolbox base_frame
+    publish_tf: true            # false when an EKF publishes odom -> base_footprint instead

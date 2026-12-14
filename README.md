@@ -239,3 +239,36 @@ and reports whether A and B change while you turn the wheel slowly:
 ```bash
 python3 -m my_robot_base.motor_test --side right --raw      # 15 s; add a number for longer
 ```
+
+## Base driver (ROS 2)
+
+`base_driver` drives both sides from `/cmd_vel` (`geometry_msgs/Twist`) and
+publishes encoder odometry on `/odom` plus the `odom -> base_footprint` TF.
+`base.launch.py` also publishes the static `base_footprint -> base_laser` TF
+for the LiDAR, so slam_toolbox gets the full tree:
+`map -> odom -> base_footprint -> base_laser`.
+
+```bash
+cd ~/ros2_ws && colcon build --packages-select my_robot_base && source install/setup.bash
+ros2 launch my_robot_base base.launch.py
+# LiDAR not at the wheel centre? Give its offset (m, rad):
+ros2 launch my_robot_base base.launch.py laser_x:=0.05 laser_z:=0.10 laser_yaw:=0.0
+```
+
+All tunables are in `config/base_params.yaml` (wheel size, counts per turn,
+direction settings, speed caps, PI gains). Safety: the robot stops 0.5 s after
+the last `/cmd_vel`, speeds are capped at 0.3 m/s and 1.5 rad/s, wheels ramp at
+0.5 m/s², duty is capped at 60 %, and a wheel that turns against its command
+for 0.5 s (wrong `*_invert` setting) stops both motors until the node restarts.
+On exit the driver is left safe (PWM 0, IN pins LOW, STBY LOW).
+
+Test it with the wheels lifted, then on the floor, from the odometry test page:
+
+```bash
+ros2 launch my_robot_viz robot_test.launch.py test:=odom allow_motion:=true
+```
+
+The `*_invert` defaults assume each wheel's "forward" from the bench tests is
+the robot's forward. If the robot drives backwards when assembled, flip all
+four `*_invert` values. If it spins in place on a straight command, flip both
+`*_invert` values of one side.
