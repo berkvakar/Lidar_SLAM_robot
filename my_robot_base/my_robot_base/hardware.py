@@ -4,9 +4,8 @@ Uses lgpio, which works on both Raspberry Pi 4 and Pi 5 (RPi.GPIO does not
 work on a Pi 5). Nothing here imports ROS, so bench tests can run as plain
 Python and the future cmd_vel/odom node can reuse the same classes.
 
-Pin numbers are BCM GPIO numbers. GPIO2/3 (I2C, IMU) are never touched. The
-right-side pins are listed so that they are documented in one place, but no
-code claims them until the right motor is wired.
+Pin numbers are BCM GPIO numbers. GPIO2/3 (I2C, IMU) are never touched.
+Left side = TB6612 channel A, right side = channel B.
 """
 
 import glob
@@ -24,12 +23,22 @@ LEFT_IN2_PIN = 6        # AIN2
 LEFT_ENC_A_PIN = 17
 LEFT_ENC_B_PIN = 27
 
-# Reserved for the right side (channel B). Not wired yet; do not reuse.
 RIGHT_PWM_PIN = 13      # PWMB
 RIGHT_IN1_PIN = 20      # BIN1
 RIGHT_IN2_PIN = 21      # BIN2
 RIGHT_ENC_A_PIN = 23
 RIGHT_ENC_B_PIN = 24
+
+# Per-side lookup, so callers can pick a side by name.
+# MOTOR_PINS: side -> (pwm, in1, in2); ENCODER_PINS: side -> (A, B).
+MOTOR_PINS = {
+    'left': (LEFT_PWM_PIN, LEFT_IN1_PIN, LEFT_IN2_PIN),
+    'right': (RIGHT_PWM_PIN, RIGHT_IN1_PIN, RIGHT_IN2_PIN),
+}
+ENCODER_PINS = {
+    'left': (LEFT_ENC_A_PIN, LEFT_ENC_B_PIN),
+    'right': (RIGHT_ENC_A_PIN, RIGHT_ENC_B_PIN),
+}
 
 # --- Other constants ---------------------------------------------------------
 

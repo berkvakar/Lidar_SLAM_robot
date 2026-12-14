@@ -18,7 +18,7 @@ setup(
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
-            'left_motor_test = my_robot_base.left_motor_test:main',
+            'motor_test = my_robot_base.motor_test:main',
         ],
     },
 )
